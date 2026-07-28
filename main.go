@@ -164,7 +164,7 @@ func main(){
 		geo.Device= getDevice(r.UserAgent())
 		sendDataToEmail(geo)
 
-		pathImage := filepath.Join("storage","foto.jpeg")
+		pathImage := filepath.Join("storage","foto.jpg")
 		http.ServeFile(w,r,pathImage)
 	})
 
