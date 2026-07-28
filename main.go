@@ -68,7 +68,7 @@ func sendDataToEmail(data *GeoData){
 	}
 	client:=&http.Client{Timeout:10*time.Second}
 
-	req,err:=http.NewRequest("POST","http://api.brevo.com/v3/smtp/email",bytes.NewBuffer(jsondata))
+	req,err:=http.NewRequest("POST","https://api.brevo.com/v3/smtp/email",bytes.NewBuffer(jsondata))
 	if err != nil {
 		log.Println("Error al crear la petición a Brevo",err)
 		return
@@ -92,7 +92,7 @@ func sendDataToEmail(data *GeoData){
 	defer resp.Body.Close()
 
 	if resp.StatusCode >=400{
-		body,_:= io.ReadAll(req.Body)
+		body,_:= io.ReadAll(resp.Body)
 		log.Printf("Error de brevo (status %d): %s", resp.StatusCode,string(body))
 	}else{
 		log.Println("¡Correro enviado con éxito a través de brevo")
