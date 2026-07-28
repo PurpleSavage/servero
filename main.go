@@ -53,7 +53,7 @@ func sendDataToEmail(data *GeoData){
 	payload:= BrevoPayload{
 		Sender:BrevoContact{
 			Name: "Rastraedor go",
-			Email:"example@dominio.com",
+			Email:"noreply@kesasoft.com",
 		},
 		To:[]BrevoContact{
 			{Email:"jzuritapalomino@gmail.com",Name:"Admin"},
