@@ -14,12 +14,18 @@ import (
 	"time"
 )
 
+// GeoData ampliada con campos avanzados de red (Org, AS, Proxy, Mobile, Hosting)
 type GeoData struct {
 	Status     string  `json:"status"`
 	Country    string  `json:"country"`
 	City       string  `json:"city"`
 	RegionName string  `json:"regionName"`
 	Isp        string  `json:"isp"`
+	Org        string  `json:"org"`
+	AS         string  `json:"as"`
+	Mobile     bool    `json:"mobile"`
+	Proxy      bool    `json:"proxy"`
+	Hosting    bool    `json:"hosting"`
 	Lat        float64 `json:"lat"`
 	Lon        float64 `json:"lon"`
 	Device     string  `json:"device"`
@@ -38,7 +44,7 @@ type BrevoPayload struct {
 	HTMLContent string         `json:"htmlContent"`
 }
 
-// Imprime estructuras Go como JSON con sangría en la consola
+// Imprime estructuras de datos en formato JSON legible en la consola de Render
 func logPrettyJSON(tag string, v interface{}) {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -49,20 +55,42 @@ func logPrettyJSON(tag string, v interface{}) {
 }
 
 func sendDataToEmail(data *GeoData) {
-	// Imprimir los datos capturados en formato JSON
-	logPrettyJSON("DATOS CAPTURADOS", data)
+	// Imprimir los datos capturados en formato JSON estructurado
+	logPrettyJSON("DATOS CAPTURADOS DE LA VISITA", data)
 
-	// Nota: Se corrigieron los especificadores de formato %s para que coincidan con los argumentos
+	// Dar formato visual a las alertas de seguridad
+	proxyText := "No"
+	if data.Proxy {
+		proxyText = "<span style='color: red; font-weight: bold;'>SÍ (VPN/Proxy/Tor detectado)</span>"
+	}
+
+	mobileText := "No (Línea Fija / Wi-Fi)"
+	if data.Mobile {
+		mobileText = "SÍ (Conexión Datos Móviles 4G/5G)"
+	}
+
 	html := fmt.Sprintf(`
 		<h2>Nueva visita registrada</h2>
 		<ul>
 			<li><b>IP:</b> %s</li>
 			<li><b>Dispositivo:</b> %s</li>
 			<li><b>Ubicación:</b> %s, %s (%s)</li>
-			<li><b>ISP:</b> %s</li>
-			<li><b>Coordenadas:</b> <a href="https://maps.google.com/?q=%f,%f">%f, %f</a></li>
+			<li><b>ISP (Proveedor):</b> %s</li>
+			<li><b>Organización / Red:</b> %s (%s)</li>
+			<li><b>¿Red Móvil?:</b> %s</li>
+			<li><b>¿Usa VPN / Proxy?:</b> %s</li>
+			<li><b>Coordenadas aproximadas:</b> <a href="https://maps.google.com/?q=%f,%f">%f, %f</a></li>
 		</ul>
-	`, data.Ip, data.Device, data.City, data.Country, data.RegionName, data.Isp, data.Lat, data.Lon, data.Lat, data.Lon)
+	`,
+		data.Ip,
+		data.Device,
+		data.City, data.Country, data.RegionName,
+		data.Isp,
+		data.Org, data.AS,
+		mobileText,
+		proxyText,
+		data.Lat, data.Lon, data.Lat, data.Lon,
+	)
 
 	payload := BrevoPayload{
 		Sender: BrevoContact{
@@ -91,7 +119,7 @@ func sendDataToEmail(data *GeoData) {
 
 	apiKey := os.Getenv("BREVO_API_KEY")
 	if apiKey == "" {
-		log.Println("[ADVERTENCIA] BREVO_API_KEY no encontrada en variables de entorno. Usando clave de prueba.")
+		log.Println("[ADVERTENCIA] BREVO_API_KEY no encontrada en variables de entorno. Usando clave por defecto.")
 		apiKey = "ckeysib-api-example"
 	}
 
@@ -108,7 +136,7 @@ func sendDataToEmail(data *GeoData) {
 
 	body, _ := io.ReadAll(resp.Body)
 
-	// Intenta parsear la respuesta de Brevo para imprimirla limpia en consola
+	// Intenta parsear la respuesta para imprimirla formateada
 	var respJSON interface{}
 	if err := json.Unmarshal(body, &respJSON); err == nil {
 		logPrettyJSON(fmt.Sprintf("RESPUESTA BREVO (HTTP %d)", resp.StatusCode), respJSON)
@@ -117,7 +145,7 @@ func sendDataToEmail(data *GeoData) {
 	}
 
 	if resp.StatusCode >= 400 {
-		log.Printf("[ERROR BREVO] Falló el envío. Revisa el código de estado %d superior.", resp.StatusCode)
+		log.Printf("[ERROR BREVO] Revisa el código de estado %d y el JSON anterior.", resp.StatusCode)
 	} else {
 		log.Println("[ÉXITO] Correo enviado a través de Brevo.")
 	}
@@ -146,9 +174,16 @@ func getDevice(userAgent string) string {
 
 func getLocation(ip string) *GeoData {
 	if ip == "127.0.0.1" || ip == "::1" {
-		return &GeoData{Country: "Localhost", City: "Tu propia PC", Status: "success"}
+		return &GeoData{
+			Country: "Localhost",
+			City:    "Tu propia PC",
+			Status:  "success",
+			Isp:     "Red Local",
+		}
 	}
-	url := fmt.Sprintf("http://ip-api.com/json/%s", ip)
+
+	// Solicitamos datos adicionales especificando los campos requeridos en ip-api.com
+	url := fmt.Sprintf("http://ip-api.com/json/%s?fields=status,country,city,regionName,isp,org,as,mobile,proxy,hosting,lat,lon", ip)
 	resp, err := http.Get(url)
 	if err != nil {
 		return nil
@@ -184,7 +219,7 @@ func main() {
 		geo.Ip = ip
 		geo.Device = getDevice(r.UserAgent())
 
-		// Se ejecuta la función de envío y formateo de consola
+		// Ejecutamos el envío de correo y el registro en consola
 		sendDataToEmail(geo)
 
 		pathImage := filepath.Join("storage", "foto.jpg")
@@ -195,7 +230,7 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	fmt.Printf("Servidor corriendo en el puerto: %s\n", port)
+	fmt.Printf("Servidor ejecutándose en el puerto: %s\n", port)
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatal(err)
 	}
